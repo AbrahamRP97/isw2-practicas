@@ -2,7 +2,7 @@ const HORA_APERTURA = 6;
 const HORA_CIERRE = 22;
 const HORA_INICIO_NOCTURNA = 18;
 const PRECIO_HORA_DIURNA = 600;
-const PRECIO_HORA_NOCTURNA = 800;
+const PRECIO_HORA_NOCTURNA = 700;
 
 class ErrorDeReserva extends Error {
   constructor(mensaje, codigo) {
