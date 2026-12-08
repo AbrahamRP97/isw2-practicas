@@ -1,0 +1,84 @@
+name: Práctica 8 · CI/CD CanchaYa HN
+
+on:
+  push:
+    branches: [main]
+    paths: ["practica-8/**", ".github/workflows/practica-8.yml"]
+  pull_request:
+    paths: ["practica-8/**", ".github/workflows/practica-8.yml"]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: practica-8
+
+jobs:
+  pruebas:
+    name: 1 · Pruebas y cobertura
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pruebas unitarias y de API
+        run: npm test
+      - name: Cobertura mínima 80 %
+        run: npm run test:cobertura
+
+  contenedor:
+    name: 2 · Construir y probar el contenedor
+    needs: pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir la imagen
+        run: docker build -t canchaya:${{ github.sha }} .
+      - name: Levantar el contenedor
+        run: docker run -d --name canchaya -p 3000:3000 -e GIT_SHA=${{ github.sha }} canchaya:${{ github.sha }}
+      - name: Prueba de humo contra el contenedor
+        run: |
+          for i in $(seq 1 15); do curl -fsS http://localhost:3000/health && break; sleep 1; done
+          curl -fsS http://localhost:3000/health | grep '"estado":"ok"'
+          curl -fsS -X POST http://localhost:3000/api/reservas \
+            -d '{"cancha":"Cancha 1","fecha":"2026-12-12","horaInicio":19,"horas":2}' | grep '"precio":1600'
+      - name: Logs del contenedor
+        if: always()
+        run: docker logs canchaya
+
+  desplegar:
+    name: 3 · Desplegar a Render
+    needs: contenedor
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    environment:
+      name: produccion
+      url: ${{ vars.URL_PRODUCCION }}
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      URL_PRODUCCION: ${{ vars.URL_PRODUCCION }}
+    steps:
+      - name: Disparar el deploy
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ] || [ -z "$URL_PRODUCCION" ]; then
+            echo "::error::Faltan el secret RENDER_DEPLOY_HOOK o la variable URL_PRODUCCION"
+            exit 1
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK" > /dev/null
+          echo "Deploy solicitado para el commit ${{ github.sha }}"
+      - name: Esperar a que la URL viva sirva este commit
+        run: |
+          for i in $(seq 1 40); do
+            version=$(curl -fsS "$URL_PRODUCCION/health" | grep -o '"version":"[^"]*"' || true)
+            echo "Intento $i: $version"
+            if echo "$version" | grep -q "${{ github.sha }}"; then
+              echo "✅ $URL_PRODUCCION ya corre ${{ github.sha }}"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::La URL no mostró el commit nuevo en 10 minutos"
+          exit 1

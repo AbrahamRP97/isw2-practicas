@@ -1,0 +1,15 @@
+{
+  "name": "canchaya-hn",
+  "version": "1.0.0",
+  "description": "Práctica 8 · Pipeline verde + URL viva (CanchaYa HN)",
+  "main": "src/server.js",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:cobertura": "node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include=\"src/**\" --test-coverage-exclude=src/server.js \"test/*.test.js\""
+  }
+}
